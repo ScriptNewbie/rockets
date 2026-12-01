@@ -1,12 +1,17 @@
 # syntax=docker.io/docker/dockerfile:1
 
-# Pin the October 2026 Node.js security release. node:24-alpine currently
-# resolves to this same image (24.22.1, sha256:06d7adf3e0ef...), but a
-# floating tag can reuse a cached pre-patch layer (24.22.0) and skip the
-# redeploy. CVE-2026-111497 is a Brotli decoder RCE; the release also
-# includes CVE-2026-105482, CVE-2026-105483, CVE-2026-106069,
-# CVE-2026-105481, CVE-2026-106072, CVE-2026-106074, and CVE-2026-106073.
-FROM node:24.22.1-alpine AS base
+# Pin the November 2026 Node.js security release. The floating tag
+# node:24-alpine currently resolves to 24.23.0 (pushed 2026-12-01), which
+# is too new to adopt, and a floating tag can reuse a cached pre-patch
+# layer and skip the redeploy. 24.22.3 was pushed 2026-11-11
+# (index digest sha256:116b800c3754...). It fixes the HTTP/2 and TLS issues
+# that 24.22.1 does not:
+# high: CVE-2026-123863, CVE-2026-123864, CVE-2026-123865, CVE-2026-123866,
+# CVE-2026-123872, CVE-2026-123874, CVE-2026-126051;
+# medium: CVE-2026-123828, CVE-2026-123867, CVE-2026-123868, CVE-2026-123871,
+# CVE-2026-123875, CVE-2026-123877;
+# low: CVE-2026-123829, CVE-2026-123862.
+FROM node:24.22.3-alpine AS base
 
 # This tag already includes libssl3/libcrypto3 3.5.9-r0 and zlib 1.3.2-r1
 # (zlib CVE-2026-85091, gzprintf only). Refresh them at build time so a
@@ -14,7 +19,7 @@ FROM node:24.22.1-alpine AS base
 # The image still ships npm 11.19.1. npm 11.21.1 is the patched npm 11 line
 # (brace-expansion, postcss-selector-parser, http-cache-semantics) but still
 # ships vulnerable copies. These are npm CLI tooling, not on the request
-# path. Node's own undici is already 7.30.1 (process.versions.undici).
+# path. Node's own undici is 7.30.2 (process.versions.undici).
 # Overlay the smallest published fixes inside the ranges the callers accept,
 # except glob/minimatch where the only fix is the next major:
 # - ip-address 10.7.2 -> 10.7.4 (GHSA-rxp7-6hxx-x8q5 / CVE-2026-111997;
