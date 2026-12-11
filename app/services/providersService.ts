@@ -1,19 +1,12 @@
-import APIClient from "./APIClient";
+import { getOne } from "./APIClient";
 
-export interface ProviderResponse {
+export interface Provider {
   id: number;
   name: string;
   slug: string;
 }
 
-export type Provider = ProviderResponse;
-
-const providersClient = new APIClient<Provider>("companies", 86400);
-
-// The API's `companies` endpoint supports exact lookup by its native slug,
-// which is the same slug it returns on every launch's `provider` object.
-export const getProvider = async (slug: string): Promise<Provider | null> => {
-  const { result } = await providersClient.get({ slug });
-  const provider = result.find((candidate) => candidate.slug === slug);
-  return provider ?? null;
-};
+// Companies can be looked up by their native slug, the same slug returned on
+// every launch's `provider` object.
+export const getProvider = async (slug: string): Promise<Provider | null> =>
+  getOne<Provider>(`companies/${encodeURIComponent(slug)}`, 86400);

@@ -1,119 +1,73 @@
 "use server";
-import { StateCode } from "../utils/codeToState";
 import { Provider } from "./providersService";
-import APIClient from "./APIClient";
+import { Vehicle } from "./vehiclesService";
+import { getList, getOne } from "./APIClient";
 
-interface Mission {
-  id: number;
+const REVALIDATE_SECONDS = 10;
+
+// Shapes below mirror the Rockets API payload (only the fields we use).
+
+export type LaunchResult =
+  | "NOT_SET"
+  | "SUCCESS"
+  | "FAILURE"
+  | "PARTIAL_FAILURE"
+  | "IN_FLIGHT_ABORT";
+
+interface Region {
+  code: string;
   name: string;
-  description: string;
 }
 
-interface Vehicle {
+export interface Launch {
   id: number;
-  name: string;
-  company_id: number;
   slug: string;
-}
-
-interface Location {
-  id: number;
   name: string;
-  country: string;
-  state: StateCode;
-}
-
-interface Pad {
-  id: number;
-  name: string;
-  location: Location;
-}
-
-interface LaunchResponse {
-  id: number;
-  name: string;
+  result: LaunchResult;
+  hasLaunched: boolean;
+  timing: { sortTimestamp: number; sortDate: string };
+  launchDescription: string | null;
   provider: Provider;
   vehicle: Vehicle;
-  slug: string;
-  missions: Mission[];
-  sort_date: number;
-  launch_description: string;
-  pad: Pad;
-  result: -1 | 0 | 1 | 2 | 3 | null;
+  pad: {
+    id: number;
+    name: string;
+    location: {
+      id: number;
+      name: string;
+      country: Region | null;
+      state: Region | null;
+    };
+  };
+  missions: { id: number; name: string; description: string | null }[];
 }
 
 interface Query {
-  vehicleId?: number;
-  providerId?: number;
+  vehicleSlug?: string;
+  providerSlug?: string;
 }
-
-export interface Launch extends LaunchResponse {
-  launched: boolean;
-  date: Date;
-}
-
-const launchesClient = new APIClient<LaunchResponse>("launches", 10);
-
-const getLaunchesByParams = async (searchParams: Record<string, string>) => {
-  const response = await launchesClient.get(searchParams);
-  const nowUnixTimestamp = Date.now() / 1000;
-  const launches = response.result.map((launch): Launch => {
-    return {
-      ...launch,
-      launched: launch.sort_date < nowUnixTimestamp,
-      date: new Date(launch.sort_date * 1000),
-      vehicle: {
-        ...launch.vehicle,
-        slug: launch.vehicle.name.split(" ").join("-").toLowerCase(),
-      },
-    };
-  });
-  return { ...response, result: launches };
-};
 
 export const getLaunch = async (slug: string): Promise<Launch | null> => {
-  const response = await getLaunchesByParams({ slug });
-  const launch = response.result;
-  if (launch.length > 0) return launch[0];
-  return null;
+  return getOne<Launch>(
+    `launches/${encodeURIComponent(slug)}`,
+    REVALIDATE_SECONDS,
+  );
 };
 
 const getLaunches = async (
-  limit: number,
-  page: number,
+  scope: "upcoming" | "past",
   query: Query,
-  additionalSearchParams: Record<string, string>,
-) => {
-  const queryObject = {} as { vehicle_id?: string; provider_id?: string };
-  if (query.providerId !== undefined)
-    queryObject.provider_id = query.providerId.toString();
-  if (query.vehicleId !== undefined)
-    queryObject.vehicle_id = query.vehicleId.toString();
+): Promise<Launch[]> =>
+  getList<Launch>(
+    `launches/${scope}`,
+    { providerSlug: query.providerSlug, vehicleSlug: query.vehicleSlug },
+    REVALIDATE_SECONDS,
+  );
 
-  return getLaunchesByParams({
-    limit: limit.toString(),
-    page: page.toString(),
-    ...additionalSearchParams,
-    ...queryObject,
-  });
-};
+/** Upcoming launches, soonest first. */
+export const getFutureLaunches = async (query: Query = {}) =>
+  getLaunches("upcoming", query);
 
-export const getFutureLaunches = async (
-  limit = 25,
-  page = 1,
-  query: Query = {},
-) => {
-  return getLaunches(limit, page, query, {});
-};
-
-export const getPastLaunches = async (
-  limit = 25,
-  page = 1,
-  query: Query = {},
-) => {
-  const now = new Date();
-  return getLaunches(limit, page, query, {
-    before_date: now.toISOString().split("T")[0],
-    direction: "desc",
-  });
-};
+/** Past launches, most recent first. */
+export const getPastLaunches = async (query: Query = {}) =>
+  getLaunches("past", query);

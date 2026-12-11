@@ -1,5 +1,4 @@
 import type { Launch } from "../services/launchesService";
-import codeToState from "./codeToState";
 
 const PROD_ID = "-//rockets//Launch Calendar//EN";
 const UID_DOMAIN = "rockets.app";
@@ -37,21 +36,18 @@ const line = (key: string, value: string): string => foldLine(`${key}:${value}`)
 
 const buildLocation = (launch: Launch): string => {
   const { pad: launchPad } = launch;
-  const stateName = launchPad.location.state
-    ? codeToState(launchPad.location.state)
-    : null;
   const segments = [
     launchPad.name,
     launchPad.location.name,
-    stateName,
-    launchPad.location.country,
+    launchPad.location.state?.name,
+    launchPad.location.country?.name,
   ].filter((segment): segment is string => Boolean(segment));
   return segments.join(", ");
 };
 
 const buildDescription = (launch: Launch, siteUrl: string | null): string => {
   const lines: string[] = [];
-  if (launch.launch_description) lines.push(launch.launch_description);
+  if (launch.launchDescription) lines.push(launch.launchDescription);
 
   const missionDescriptions = launch.missions
     ?.map((mission) => {
@@ -81,7 +77,7 @@ const buildEvent = (
   now: Date,
   siteUrl: string | null,
 ): string[] => {
-  const start = launch.date;
+  const start = new Date(launch.timing.sortDate);
   const end = new Date(start.getTime() + DEFAULT_DURATION_MS);
 
   const summary = `${launch.vehicle.name} – ${launch.name} (${launch.provider.name})`;
@@ -147,7 +143,7 @@ export const buildIcsFeed = ({
   ];
 
   for (const launch of launches) {
-    if (!launch.date || Number.isNaN(launch.date.getTime())) continue;
+    if (Number.isNaN(new Date(launch.timing.sortDate).getTime())) continue;
     lines.push(...buildEvent(launch, now, siteUrl));
   }
 

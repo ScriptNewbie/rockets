@@ -11,6 +11,7 @@ interface Props {
 
 function LaunchCard({ launch, withDate }: Props) {
   const status = getLaunchStatus(launch);
+  const date = new Date(launch.timing.sortDate);
 
   return (
     <article
@@ -18,7 +19,7 @@ function LaunchCard({ launch, withDate }: Props) {
     >
       {withDate && (
         <span className="text-sm text-slate-300 mb-1">
-          <LaunchDate date={launch.date} />
+          <LaunchDate date={date} />
         </span>
       )}
       <div className="text-lg text-slate-200">{launch.vehicle.name}</div>
@@ -26,7 +27,7 @@ function LaunchCard({ launch, withDate }: Props) {
       <div className="text-lg text-slate-200">{launch.provider.name}</div>
       {withDate && (
         <div className="flex justify-end">
-          <LaunchCountdown date={launch.date} />
+          <LaunchCountdown date={date} />
         </div>
       )}
     </article>

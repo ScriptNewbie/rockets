@@ -1,5 +1,4 @@
 import LaunchCard from "@/app/components/launchCard";
-import codeToState from "@/app/utils/codeToState";
 import { getLaunch } from "@/app/services/launchesService";
 import { notFound } from "next/navigation";
 import React from "react";
@@ -24,7 +23,7 @@ async function Launch({ params }: Props) {
       <div className="container grid grid-cols-1 lg:grid-cols-2 gap-5 mt-5 mx-auto">
         <LaunchDetails launch={launch} />
         <div className="flex flex-col gap-5">
-          <LaunchDescription description={launch.launch_description} />
+          <LaunchDescription description={launch.launchDescription} />
           <Missions launch={launch} />
         </div>
       </div>
@@ -32,7 +31,7 @@ async function Launch({ params }: Props) {
   );
 }
 
-function LaunchDescription({ description }: { description: string }) {
+function LaunchDescription({ description }: { description: string | null }) {
   return (
     <section>
       <h3 className="font-bold text-lg">Launch description</h3>
@@ -52,7 +51,7 @@ function LaunchDetails({ launch }: { launch: Launch }) {
       </DetailGroup>
       <DetailGroup title="Vehicle">
         {" "}
-        <Link href={`/vehicle/${launch.vehicle.id}/${launch.vehicle.slug}`}>
+        <Link href={`/vehicle/${launch.vehicle.slug}`}>
           {launch.vehicle.name}
         </Link>
       </DetailGroup>
@@ -105,9 +104,12 @@ function LaunchSite({ launch: { pad } }: { launch: Launch }) {
   {
     return (
       <DetailGroup title="Launch site">
-        {`${pad.location.name}, ${pad.name} (${
-          pad.location.state ? codeToState(pad.location.state) + ", " : ""
-        }${pad.location.country})`}
+        {`${pad.location.name}, ${pad.name} (${[
+          pad.location.state?.name,
+          pad.location.country?.name,
+        ]
+          .filter(Boolean)
+          .join(", ")})`}
       </DetailGroup>
     );
   }

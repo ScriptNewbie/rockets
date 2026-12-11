@@ -1,18 +1,22 @@
-import { Launch } from "../services/launchesService";
+import { Launch, LaunchResult } from "../services/launchesService";
 
-const getLaunchStatus = (launch: Launch) => {
-  if (launch.result === null) launch.result = -1;
-  const statuses = {
-    "-1": {
-      name: launch.launched ? "Unknown" : "Waiting for launch",
+interface LaunchStatus {
+  name: string;
+  color: string;
+}
+
+const getLaunchStatus = (launch: Launch): LaunchStatus => {
+  const statuses: Record<LaunchResult, LaunchStatus> = {
+    NOT_SET: {
+      name: launch.hasLaunched ? "Unknown" : "Waiting for launch",
       color: "blue-500",
     },
-    "0": { name: "Failure", color: "red-500" },
-    "1": { name: "Success", color: "green-600" },
-    "2": { name: "Partial failure", color: "orange-500" },
-    "3": { name: "In-Flight Abort (Crewed)", color: "yellow-500" },
+    FAILURE: { name: "Failure", color: "red-500" },
+    SUCCESS: { name: "Success", color: "green-600" },
+    PARTIAL_FAILURE: { name: "Partial failure", color: "orange-500" },
+    IN_FLIGHT_ABORT: { name: "In-Flight Abort (Crewed)", color: "yellow-500" },
   };
-  return statuses[launch.result];
+  return statuses[launch.result] ?? statuses.NOT_SET;
 };
 
 export default getLaunchStatus;

@@ -1,53 +1,80 @@
-interface SuccessResponse<T> {
-  total: number;
-  last_page: number;
-  page: number;
-  result: T[];
+// Thin client for the Rockets API (https://api.rockets.zttw.it/docs), a REST
+// abstraction over RocketLaunch.Live. The base URL is configurable so the API
+// can be self-hosted; the API key is a RocketLaunch.Live key passed through.
+
+const DEFAULT_API_URL = "https://api.rockets.zttw.it";
+
+// Lists are fetched as a single page of this size, the API maximum (the
+// previous RocketLaunch.Live API also returned 25 per request).
+const PAGE_SIZE = 25;
+
+interface ItemResponse<T> {
+  data: T;
 }
 
-interface ErrorResponse {
-  errors: string[];
+interface ListResponse<T> {
+  data: T[];
 }
 
-class APIClient<T> {
-  private baseUrl: string = process.env.API_URL || "";
-  private authKey: string = process.env.API_KEY || "";
-  private endpoint: string;
-  private revalidatePeriod: number | undefined;
+type SearchParams = Record<string, string | number | undefined>;
 
-  constructor(endpoint: string, revalidatePeriod?: number) {
-    this.endpoint = endpoint;
-    this.revalidatePeriod = revalidatePeriod;
+const baseUrl = (process.env.API_URL || DEFAULT_API_URL).replace(/\/+$/, "");
+const apiKey = process.env.API_KEY || "";
+
+const buildUrl = (path: string, searchParams: SearchParams = {}): string => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (value !== undefined) params.set(key, String(value));
   }
+  const query = params.toString();
+  return `${baseUrl}/v1/${path}${query ? `?${query}` : ""}`;
+};
 
-  private http = async (
-    searchParams: Record<string, string>
-  ): Promise<ErrorResponse | SuccessResponse<T>> => {
-    const headers = new Headers({
-      Authorization: `Bearer ${this.authKey}`,
-      "Content-Type": "application/json",
+const request = async <T>(
+  path: string,
+  searchParams: SearchParams,
+  revalidate: number | undefined,
+): Promise<T | null> => {
+  const url = buildUrl(path, searchParams);
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json",
+      },
+      next: { revalidate },
     });
-
-    const params = new URLSearchParams(searchParams);
-
-    const result = await fetch(`${this.baseUrl}/${this.endpoint}?${params}`, {
-      headers,
-      next: { revalidate: this.revalidatePeriod },
-    });
-
-    return result.json();
-  };
-
-  get = async (
-    searchParams: Record<string, string> = {}
-  ): Promise<SuccessResponse<T>> => {
-    const response = await this.http(searchParams);
-
-    if ("errors" in response) {
-      return { result: [], last_page: 1, total: 0, page: 1 };
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      console.error(`API request failed: ${response.status} ${path}`);
+      return null;
     }
-    return response;
-  };
-}
+    return (await response.json()) as T;
+  } catch (error) {
+    console.error(`API request failed: ${path}`, error);
+    return null;
+  }
+};
 
-export default APIClient;
+/** Fetches a single resource. Returns null when it doesn't exist or on error. */
+export const getOne = async <T>(
+  path: string,
+  revalidate?: number,
+): Promise<T | null> => {
+  const response = await request<ItemResponse<T>>(path, {}, revalidate);
+  return response?.data ?? null;
+};
+
+/** Fetches the first page (25 items) of a list endpoint. Empty on error. */
+export const getList = async <T>(
+  path: string,
+  searchParams: SearchParams = {},
+  revalidate?: number,
+): Promise<T[]> => {
+  const response = await request<ListResponse<T>>(
+    path,
+    { ...searchParams, limit: PAGE_SIZE },
+    revalidate,
+  );
+  return response?.data ?? [];
+};
