@@ -52,7 +52,7 @@ function LaunchDetails({ launch }: { launch: Launch }) {
       </DetailGroup>
       <DetailGroup title="Vehicle">
         {" "}
-        <Link href={"../vehicle/" + launch.vehicle.slug}>
+        <Link href={`/vehicle/${launch.vehicle.id}/${launch.vehicle.slug}`}>
           {launch.vehicle.name}
         </Link>
       </DetailGroup>

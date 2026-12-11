@@ -1,6 +1,6 @@
 "use server";
 import { StateCode } from "../utils/codeToState";
-import { Provider, ProviderResponse } from "./providersService";
+import { Provider } from "./providersService";
 import APIClient from "./APIClient";
 
 interface Mission {
@@ -12,6 +12,7 @@ interface Mission {
 interface Vehicle {
   id: number;
   name: string;
+  company_id: number;
   slug: string;
 }
 
@@ -31,7 +32,7 @@ interface Pad {
 interface LaunchResponse {
   id: number;
   name: string;
-  provider: ProviderResponse;
+  provider: Provider;
   vehicle: Vehicle;
   slug: string;
   missions: Mission[];
@@ -49,7 +50,6 @@ interface Query {
 export interface Launch extends LaunchResponse {
   launched: boolean;
   date: Date;
-  provider: Provider;
 }
 
 const launchesClient = new APIClient<LaunchResponse>("launches", 10);
@@ -62,10 +62,6 @@ const getLaunchesByParams = async (searchParams: Record<string, string>) => {
       ...launch,
       launched: launch.sort_date < nowUnixTimestamp,
       date: new Date(launch.sort_date * 1000),
-      provider: {
-        ...launch.provider,
-        slug: launch.provider.name.split(" ").join("-").toLowerCase(),
-      },
       vehicle: {
         ...launch.vehicle,
         slug: launch.vehicle.name.split(" ").join("-").toLowerCase(),

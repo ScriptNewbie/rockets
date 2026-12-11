@@ -1,19 +1,15 @@
 import APIClient from "./APIClient";
 
-export interface VehicleResponse {
+export interface Vehicle {
   id: number;
   name: string;
 }
 
-export interface Vehicle extends VehicleResponse {
-  slug: string;
-}
+const vehiclesClient = new APIClient<Vehicle>("vehicles", 86400);
 
-const vehiclesClient = new APIClient<Vehicle>("vehicles");
-
-export const getVehicle = async (slug: string) => {
-  const name = slug.split("-").join(" ");
-  const { result } = await vehiclesClient.get({ name });
-  if (result.length > 0) return result[0];
-  return null;
+// The `vehicles` endpoint can't be queried by slug, but supports exact `id`.
+export const getVehicle = async (id: number): Promise<Vehicle | null> => {
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const { result } = await vehiclesClient.get({ id: id.toString() });
+  return result.find((vehicle) => vehicle.id === id) ?? null;
 };

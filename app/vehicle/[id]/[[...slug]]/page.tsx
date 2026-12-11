@@ -5,13 +5,14 @@ import Link from "@/app/components/Link";
 import LaunchCard from "@/app/components/launchCard";
 import { getVehicle } from "@/app/services/vehiclesService";
 
+// The trailing slug (/vehicle/7/falcon-heavy) is cosmetic and ignored.
 interface Props {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ id: string; slug?: string[] }>;
 }
 
 export default async function Rocket({ params }: Props) {
-  const { slug } = await params;
-  const rocket = await getVehicle(slug);
+  const { id } = await params;
+  const rocket = await getVehicle(Number(id));
   if (!rocket) notFound();
 
   const futureLaunches = await getFutureLaunches(25, 1, {

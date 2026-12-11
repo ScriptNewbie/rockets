@@ -3,17 +3,17 @@ import APIClient from "./APIClient";
 export interface ProviderResponse {
   id: number;
   name: string;
-}
-
-export interface Provider extends ProviderResponse {
   slug: string;
 }
 
-const providersClient = new APIClient<Provider>("companies");
+export type Provider = ProviderResponse;
 
-export const getProvider = async (slug: string) => {
-  const name = slug.split("-").join(" ");
-  const { result } = await providersClient.get({ name });
-  if (result.length > 0) return result[0];
-  return null;
+const providersClient = new APIClient<Provider>("companies", 86400);
+
+// The API's `companies` endpoint supports exact lookup by its native slug,
+// which is the same slug it returns on every launch's `provider` object.
+export const getProvider = async (slug: string): Promise<Provider | null> => {
+  const { result } = await providersClient.get({ slug });
+  const provider = result.find((candidate) => candidate.slug === slug);
+  return provider ?? null;
 };
