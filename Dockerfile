@@ -1,61 +1,56 @@
 # syntax=docker.io/docker/dockerfile:1
 
-# Pin the November 2026 Node.js security release. The floating tag
-# node:24-alpine currently resolves to 24.23.0 (pushed 2026-12-01), which
-# is too new to adopt, and a floating tag can reuse a cached pre-patch
-# layer and skip the redeploy. 24.22.3 was pushed 2026-11-11
-# (index digest sha256:116b800c3754...). It fixes the HTTP/2 and TLS issues
-# that 24.22.1 does not:
-# high: CVE-2026-123863, CVE-2026-123864, CVE-2026-123865, CVE-2026-123866,
-# CVE-2026-123872, CVE-2026-123874, CVE-2026-126051;
-# medium: CVE-2026-123828, CVE-2026-123867, CVE-2026-123868, CVE-2026-123871,
-# CVE-2026-123875, CVE-2026-123877;
-# low: CVE-2026-123829, CVE-2026-123862.
-FROM node:24.22.3-alpine AS base
+# Pin the December 2026 Node.js security release. The floating tag
+# node:24-alpine can move and reuse a cached pre-patch layer.
+# node:24.24.0-alpine was pushed 2026-12-16 (index digest
+# sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f).
+# It includes Node.js 24.24.0 (2026-12-09 security release) and Alpine 3.25.
+FROM node:24.24.0-alpine AS base
 
-# This tag already includes libssl3/libcrypto3 3.5.9-r0 and zlib 1.3.2-r1
-# (zlib CVE-2026-85091, gzprintf only). Refresh them at build time so a
-# later Alpine patch is picked up without waiting for a new Node tag.
-# The image still ships npm 11.19.1. npm 11.21.1 is the patched npm 11 line
-# (brace-expansion, postcss-selector-parser, http-cache-semantics) but still
-# ships vulnerable copies. These are npm CLI tooling, not on the request
-# path. Node's own undici is 7.30.2 (process.versions.undici).
-# Overlay the smallest published fixes inside the ranges the callers accept,
-# except glob/minimatch where the only fix is the next major:
-# - ip-address 10.7.2 -> 10.7.4 (GHSA-rxp7-6hxx-x8q5 / CVE-2026-111997;
-#   socks and @npmcli/agent accept ^10.1.x)
-# - undici 6.29.0 -> 6.29.1 (GHSA-xjj6-f33q-929c / CVE-2026-109869 and
-#   GHSA-4qv8-2p9j-2685 / CVE-2026-109924; node-gyp accepts ^6.25.0)
-# - glob 13.0.6 -> 14.0.2 (GHSA-3g3m-2fjr-6pw4 / CVE-2026-118773). glob 14
-#   needs path-scurry ^3, so the hoisted path-scurry 2.0.2 moves to 3.0.0.
-# - minimatch 10.2.5 -> 11.0.1 (GHSA-g3hv-75wg-m249 / CVE-2026-118764).
-#   minimatch 11 needs @isaacs/nonrecursive-glob-match, pinned to 1.0.1.
-#   npm itself declares minimatch ^10.2.5 and glob ^13.0.6; the overlay is
-#   outside those ranges. Call sites use the named glob() / minimatch()
-#   exports and Minimatch options that 11 still accepts.
-RUN apk add --no-cache --upgrade libcrypto3 libssl3 zlib \
- && npm install -g npm@11.21.1 \
- && npm pack ip-address@10.7.4 undici@6.29.1 glob@14.0.2 minimatch@11.0.1 path-scurry@3.0.0 @isaacs/nonrecursive-glob-match@1.0.1 --pack-destination /tmp \
- && rm -rf /usr/local/lib/node_modules/npm/node_modules/ip-address \
- && mkdir -p /usr/local/lib/node_modules/npm/node_modules/ip-address \
- && tar -xzf /tmp/ip-address-10.7.4.tgz -C /usr/local/lib/node_modules/npm/node_modules/ip-address --strip-components=1 \
- && rm -rf /usr/local/lib/node_modules/npm/node_modules/undici \
- && mkdir -p /usr/local/lib/node_modules/npm/node_modules/undici \
- && tar -xzf /tmp/undici-6.29.1.tgz -C /usr/local/lib/node_modules/npm/node_modules/undici --strip-components=1 \
+# This tag already includes libssl3/libcrypto3 3.5.10-r0 and zlib 1.4-r0,
+# so the previous `apk upgrade` of those packages is unnecessary. That
+# upgrade is also omitted because on this tag it pulls musl 1.2.6-r9
+# (built 2026-12-30), which is younger than the 7-day rule.
+# Pin busybox/ssl_client to 1.38.0-r13 (built 2026-12-17); the tag still
+# ships 1.38.0-r9.
+#
+# The image ships npm 11.21.3 (published 2026-11-18), ip-address 10.7.5,
+# and undici 6.29.1, so the previous npm@11.21.1 / ip-address@10.7.4 /
+# undici@6.29.1 overlays are unnecessary and would downgrade packages.
+# npm CLI still vendors glob 13.0.6 and minimatch 10.2.5. Overlay the
+# smallest published fixes the callers accept:
+# - glob 13.0.6 -> 14.0.2. glob 14 needs path-scurry ^3, so the hoisted
+#   path-scurry 2.0.2 moves to 3.0.0.
+# - minimatch 10.2.5 -> 11.0.23 (GHSA-69rp-mmxg-f33g and older minimatch
+#   advisories). 11.0.25 is deferred: published 2026-12-25 22:29 CET.
+#   minimatch 11.0.23 needs brace-expansion ^5.1.6 and
+#   @isaacs/nonrecursive-glob-match 1.1.11.
+# - postcss-selector-parser 7.1.6 -> 7.1.8 (GHSA-67xj-gfww-g738).
+# These are npm CLI tooling, not on the request path. Call sites use the
+# named glob() / minimatch() exports and Minimatch options that 11 still
+# accepts.
+RUN apk add --no-cache busybox=1.38.0-r13 busybox-binsh=1.38.0-r13 ssl_client=1.38.0-r13 \
+ && npm pack glob@14.0.2 minimatch@11.0.23 path-scurry@3.0.0 brace-expansion@5.1.6 @isaacs/nonrecursive-glob-match@1.1.11 postcss-selector-parser@7.1.8 --pack-destination /tmp \
  && rm -rf /usr/local/lib/node_modules/npm/node_modules/glob \
  && mkdir -p /usr/local/lib/node_modules/npm/node_modules/glob \
  && tar -xzf /tmp/glob-14.0.2.tgz -C /usr/local/lib/node_modules/npm/node_modules/glob --strip-components=1 \
  && rm -rf /usr/local/lib/node_modules/npm/node_modules/minimatch \
  && mkdir -p /usr/local/lib/node_modules/npm/node_modules/minimatch \
- && tar -xzf /tmp/minimatch-11.0.1.tgz -C /usr/local/lib/node_modules/npm/node_modules/minimatch --strip-components=1 \
+ && tar -xzf /tmp/minimatch-11.0.23.tgz -C /usr/local/lib/node_modules/npm/node_modules/minimatch --strip-components=1 \
  && rm -rf /usr/local/lib/node_modules/npm/node_modules/path-scurry \
  && mkdir -p /usr/local/lib/node_modules/npm/node_modules/path-scurry \
  && tar -xzf /tmp/path-scurry-3.0.0.tgz -C /usr/local/lib/node_modules/npm/node_modules/path-scurry --strip-components=1 \
+ && rm -rf /usr/local/lib/node_modules/npm/node_modules/brace-expansion \
+ && mkdir -p /usr/local/lib/node_modules/npm/node_modules/brace-expansion \
+ && tar -xzf /tmp/brace-expansion-5.1.6.tgz -C /usr/local/lib/node_modules/npm/node_modules/brace-expansion --strip-components=1 \
  && rm -rf /usr/local/lib/node_modules/npm/node_modules/@isaacs/nonrecursive-glob-match \
  && mkdir -p /usr/local/lib/node_modules/npm/node_modules/@isaacs/nonrecursive-glob-match \
- && tar -xzf /tmp/isaacs-nonrecursive-glob-match-1.0.1.tgz -C /usr/local/lib/node_modules/npm/node_modules/@isaacs/nonrecursive-glob-match --strip-components=1 \
- && rm -f /tmp/ip-address-10.7.4.tgz /tmp/undici-6.29.1.tgz /tmp/glob-14.0.2.tgz /tmp/minimatch-11.0.1.tgz /tmp/path-scurry-3.0.0.tgz /tmp/isaacs-nonrecursive-glob-match-1.0.1.tgz \
- && node -e "const root='/usr/local/lib/node_modules/npm/node_modules'; const ver=p=>require(root+'/'+p+'/package.json').version; const ip=ver('ip-address'); const uv=ver('undici'); const gv=ver('glob'); const mv=ver('minimatch'); const pv=ver('path-scurry'); const nv=ver('@isaacs/nonrecursive-glob-match'); const u=require(root+'/undici'); const {globSync}=require(root+'/glob'); const {minimatch,Minimatch}=require(root+'/minimatch'); const mm=new Minimatch('*.json',{dot:true,matchBase:true,flipNegate:true,nocase:true}); const files=globSync(root+'/glob/package.json'); if (ip!=='10.7.4'||uv!=='6.29.1'||gv!=='14.0.2'||mv!=='11.0.1'||pv!=='3.0.0'||nv!=='1.0.1'||!u.fetch||typeof minimatch!=='function'||!mm.match('package.json')||files.length!==1) { console.error('unexpected', {ip,uv,gv,mv,pv,nv,files}); process.exit(1); }" \
+ && tar -xzf /tmp/isaacs-nonrecursive-glob-match-1.1.11.tgz -C /usr/local/lib/node_modules/npm/node_modules/@isaacs/nonrecursive-glob-match --strip-components=1 \
+ && rm -rf /usr/local/lib/node_modules/npm/node_modules/postcss-selector-parser \
+ && mkdir -p /usr/local/lib/node_modules/npm/node_modules/postcss-selector-parser \
+ && tar -xzf /tmp/postcss-selector-parser-7.1.8.tgz -C /usr/local/lib/node_modules/npm/node_modules/postcss-selector-parser --strip-components=1 \
+ && rm -f /tmp/glob-14.0.2.tgz /tmp/minimatch-11.0.23.tgz /tmp/path-scurry-3.0.0.tgz /tmp/brace-expansion-5.1.6.tgz /tmp/isaacs-nonrecursive-glob-match-1.1.11.tgz /tmp/postcss-selector-parser-7.1.8.tgz \
+ && node -e "const root='/usr/local/lib/node_modules/npm/node_modules'; const ver=p=>require(root+'/'+p+'/package.json').version; const gv=ver('glob'); const mv=ver('minimatch'); const pv=ver('path-scurry'); const bv=ver('brace-expansion'); const nv=ver('@isaacs/nonrecursive-glob-match'); const sv=ver('postcss-selector-parser'); const {globSync}=require(root+'/glob'); const {minimatch,Minimatch}=require(root+'/minimatch'); const parser=require(root+'/postcss-selector-parser'); const mm=new Minimatch('*.json',{dot:true,matchBase:true,flipNegate:true,nocase:true}); const files=globSync(root+'/glob/package.json'); if (gv!=='14.0.2'||mv!=='11.0.23'||pv!=='3.0.0'||bv!=='5.1.6'||nv!=='1.1.11'||sv!=='7.1.8'||typeof minimatch!=='function'||typeof parser!=='function'||!mm.match('package.json')||files.length!==1) { console.error('unexpected', {gv,mv,pv,bv,nv,sv,files}); process.exit(1); }" \
  && npm cache clean --force
 
 # Install dependencies only when needed
